@@ -2,6 +2,7 @@ import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { BlockchainService } from '@/blockchain/blockchain.service';
+import { TransaccionBlockchainService } from '@/blockchain/services/transaccion-blockchain.service';
 import { RevotoStatsPublicaResponseDto } from '@/dashboard-publico/dto/revoto-stats-publica-response.dto';
 import { ConfiguracionComicio } from '@/eleccion/configuracion-comicio/entities/configuracion-comicio.entity';
 import { Eleccion } from '@/eleccion/entities/eleccion.entity';
@@ -12,7 +13,8 @@ const ESTADOS_ELECCION_CERRADOS = [
   EleccionEstado.ESCRUTADA,
 ];
 
-const FUENTE_DATOS = 'AuditViewContract.getRevoteStats';
+const FUENTE_DATOS =
+  'AuditViewContract.getRevoteStats + transaccion_blockchain (VOTAR-373)';
 
 @Injectable()
 export class RevotoStatsPublicService {
@@ -22,6 +24,7 @@ export class RevotoStatsPublicService {
     @InjectRepository(ConfiguracionComicio)
     private readonly configuracionRepository: Repository<ConfiguracionComicio>,
     private readonly blockchainService: BlockchainService,
+    private readonly transaccionBlockchainService: TransaccionBlockchainService,
   ) {}
 
   async obtenerRevotoStatsPublica(
@@ -50,7 +53,7 @@ export class RevotoStatsPublicService {
 
     const [stats, serieTemporal] = await Promise.all([
       this.blockchainService.getRevoteStats(idEleccion),
-      this.blockchainService.getRevoteOverwriteTimeline(
+      this.transaccionBlockchainService.buildRevoteOverwriteTimeline(
         idEleccion,
         horasVentana,
       ),
