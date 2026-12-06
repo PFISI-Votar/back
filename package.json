@@ -35,6 +35,7 @@
     "db:restore": "ts-node -r tsconfig-paths/register scripts/restore-db-backup.ts",
     "db:certs": "sh deploy/postgres/generate-dev-certs.sh",
     "admin:register": "node scripts/register-election-admin.mjs",
+    "demo:comicio": "node scripts/crear-comicio-demo.mjs",
     "verify:merkle-proof": "node scripts/verify-merkle-proof.mjs",
     "sync:election-factory": "ts-node -r tsconfig-paths/register scripts/sync-election-factory.ts",
     "validate:exported-abis": "ts-node -r tsconfig-paths/register scripts/validate-exported-abis.ts",
