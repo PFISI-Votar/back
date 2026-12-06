@@ -954,7 +954,37 @@ export class BlockchainService {
       wallet,
     ) as unknown as {
       lockConfig(electionId: number): Promise<ContractTransactionResponse>;
+      isConfigLocked(electionId: number): Promise<boolean>;
     };
+
+    // Deployments anteriores a VOTAR-327 no exponen el sello de configuración.
+    // Detectamos esa versión mediante la vista (sin gastar gas) y mantenemos la
+    // apertura compatible. Cualquier otro error sigue siendo fail-closed.
+    try {
+      if (await contract.isConfigLocked(idEleccion)) {
+        this.logger.warn(
+          `La configuración de re-voto del comicio ${idEleccion} ya estaba sellada on-chain; se omite el reintento.`,
+        );
+        return { txHash: '', blockNumber: 0, alreadyLocked: true };
+      }
+    } catch (error) {
+      if (
+        !this.extractRevertData(error) &&
+        isMissingOnChainSelectorError(error)
+      ) {
+        this.logger.warn(
+          `ElectionFactory legacy sin isConfigLocked/lockConfig para el comicio ${idEleccion}; se omite este sello declarativo para mantener compatibilidad.`,
+        );
+        return { txHash: '', blockNumber: 0, alreadyLocked: true };
+      }
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Error desconocido en blockchain';
+      throw new ServiceUnavailableException(
+        `No se pudo consultar el sello de re-voto on-chain: ${message}`,
+      );
+    }
 
     let receipt: ContractTransactionReceipt | null;
     try {
@@ -1297,7 +1327,37 @@ export class BlockchainService {
       wallet,
     ) as unknown as {
       lockConfig(electionId: number): Promise<ContractTransactionResponse>;
+      isConfigLocked(electionId: number): Promise<boolean>;
     };
+
+    // El MerkleRootStore de Sepolia previo a VOTAR-327 permite publicar la
+    // ventana pero no implementa isConfigLocked/lockConfig. La vista permite
+    // distinguirlo antes de enviar una transacción que fallaría al estimar gas.
+    try {
+      if (await contract.isConfigLocked(electionId)) {
+        this.logger.warn(
+          `La ventana electoral del comicio ${electionId} ya estaba sellada on-chain; se omite el reintento.`,
+        );
+        return { txHash: '', blockNumber: 0, alreadyLocked: true };
+      }
+    } catch (error) {
+      if (
+        !this.extractRevertData(error) &&
+        isMissingOnChainSelectorError(error)
+      ) {
+        this.logger.warn(
+          `MerkleRootStore legacy sin isConfigLocked/lockConfig para el comicio ${electionId}; se continúa con el sello hermético de estado disponible en esa versión.`,
+        );
+        return { txHash: '', blockNumber: 0, alreadyLocked: true };
+      }
+      const message =
+        error instanceof Error
+          ? error.message
+          : 'Error desconocido en blockchain';
+      throw new ServiceUnavailableException(
+        `No se pudo consultar el sello de la ventana electoral on-chain: ${message}`,
+      );
+    }
 
     let receipt: ContractTransactionReceipt | null;
     try {
@@ -2634,7 +2694,9 @@ export class BlockchainService {
       info?: { error?: { data?: unknown } };
     };
     const data = err?.data ?? err?.info?.error?.data;
-    return typeof data === 'string' && data.startsWith('0x') ? data : undefined;
+    return typeof data === 'string' && data.startsWith('0x') && data.length > 2
+      ? data
+      : undefined;
   }
 
   /**

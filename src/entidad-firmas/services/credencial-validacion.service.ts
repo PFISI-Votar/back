@@ -28,6 +28,11 @@ export function bucket5min(date: Date): Date {
   return new Date(Math.floor(date.getTime() / BUCKET_MS) * BUCKET_MS);
 }
 
+/** Conserva el k-anonimato temporal sin recortar el TTL configurado. */
+export function bucket5minCeil(date: Date): Date {
+  return new Date(Math.ceil(date.getTime() / BUCKET_MS) * BUCKET_MS);
+}
+
 @Injectable()
 export class CredencialValidacionService {
   constructor(
@@ -83,7 +88,7 @@ export class CredencialValidacionService {
     const ttlMs =
       this.configService.get<number>('CREDENCIAL_VALIDACION_TTL_MS') ??
       DEFAULT_TTL_MS;
-    const expiraEn = bucket5min(new Date(Date.now() + ttlMs));
+    const expiraEn = bucket5minCeil(new Date(Date.now() + ttlMs));
 
     // Filas independientes: un fallo del contador NO deja una credencial huérfana
     // vinculable, y el commit nunca comparte transacción con el votante_hash.
