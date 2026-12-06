@@ -60,7 +60,7 @@ const VOTE_REGISTRY_DEMO_ABI = [
   'function verifyReceipt(bytes32 receiptHash) view returns (bool)',
 ];
 
-const DEFAULT_API_URL = `http://localhost:${process.env.PORT ?? 3000}`;
+const DEFAULT_API_URL = 'https://demo.votar.net.ar';
 
 const log = (step, detail = '') => {
   console.log(`\n[demo] ${step}${detail ? `: ${detail}` : ''}`);
@@ -101,15 +101,15 @@ Opciones:
   --inicio <fecha>       Fecha apertura (DD/MM/AAAA HH:mm, AAAA-MM-DD HH:mm o ISO).
   --fin <fecha>          Fecha cierre (DD/MM/AAAA HH:mm, AAAA-MM-DD HH:mm o ISO).
   --mensaje <texto>      Mensaje de login en BUD ("-" para ocultar).
-  --nick <usuario>       Nick de administrador UTN (si falta en .env).
-  --password <clave>     Contraseña de administrador UTN (si falta en .env).
+  --nick <usuario>       Nick de administrador UTN (en interactivo sugiere DEV_ADMIN_NICK; obligatorio con --non-interactive).
+  --password <clave>     Contraseña de administrador UTN (en interactivo siempre se solicita salvo --password; --non-interactive usa DEV_ADMIN_PASSWORD).
 `);
 }
 
 function parseArgs(argv) {
   const opts = {
     help: false,
-    apiUrl: process.env.API_BASE_URL?.trim() || DEFAULT_API_URL,
+    apiUrl: (process.env.API_BASE_URL?.trim() || DEFAULT_API_URL).replace(/\/$/, ''),
     rpcUrl: process.env.SEPOLIA_RPC_URL?.trim() || undefined,
     cfClientId: process.env.CF_ACCESS_CLIENT_ID?.trim() || undefined,
     cfClientSecret: process.env.CF_ACCESS_CLIENT_SECRET?.trim() || undefined,
@@ -125,8 +125,11 @@ function parseArgs(argv) {
     inicio: undefined,
     fin: undefined,
     mensaje: undefined,
-    nick: process.env.DEV_ADMIN_NICK?.trim() || undefined,
-    password: process.env.DEV_ADMIN_PASSWORD?.trim() || undefined,
+    nick: undefined,
+    nickFromCli: false,
+    password: undefined,
+    envNick: process.env.DEV_ADMIN_NICK?.trim() || undefined,
+    envPassword: process.env.DEV_ADMIN_PASSWORD?.trim() || undefined,
   };
 
   for (let i = 2; i < argv.length; i++) {
@@ -180,7 +183,8 @@ function parseArgs(argv) {
     } else if (arg === '--mensaje') {
       opts.mensaje = next();
     } else if (arg === '--nick') {
-      opts.nick = next();
+      opts.nick = next().trim();
+      opts.nickFromCli = true;
     } else if (arg === '--password') {
       opts.password = next();
     } else {
@@ -306,7 +310,9 @@ async function collectConfiguration(opts) {
     if (!existsSync(opts.padron)) {
       fail(`No se encontró el archivo de padrón: ${opts.padron}`);
     }
-    if (!opts.nick || !opts.password) {
+    const nick = opts.nick || opts.envNick;
+    const password = opts.password || opts.envPassword;
+    if (!nick || !password) {
       fail(
         'En modo --non-interactive configurá DEV_ADMIN_NICK y DEV_ADMIN_PASSWORD en .env o pasá --nick y --password.',
       );
@@ -320,8 +326,8 @@ async function collectConfiguration(opts) {
       fechaFin,
       observacionLogin,
       padronPath: opts.padron,
-      nick: opts.nick,
-      password: opts.password,
+      nick,
+      password,
     };
   }
 
@@ -426,9 +432,15 @@ async function collectConfiguration(opts) {
       ).trim();
     }
 
-    if (!nick) {
+    if (!opts.nickFromCli) {
       while (!nick) {
-        nick = (await rl.question('Usuario admin (Autogestión UTN): ')).trim();
+        nick = (
+          await promptWithDefault(
+            rl,
+            '7) Usuario admin (Autogestión UTN)',
+            opts.envNick ?? '',
+          )
+        ).trim();
       }
     }
   } finally {
@@ -437,7 +449,7 @@ async function collectConfiguration(opts) {
 
   let password = opts.password;
   while (!password) {
-    password = await promptSecret(`Contraseña para ${nick}: `);
+    password = await promptSecret(`8) Contraseña para ${nick}: `);
   }
 
   return {
@@ -456,7 +468,13 @@ async function collectConfiguration(opts) {
 async function promptTotpCode() {
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
-    return (await rl.question('Código 2FA (TOTP de 6 dígitos): ')).trim();
+    let code = '';
+    while (!code) {
+      code = (await rl.question('Código 2FA (TOTP de 6 dígitos): '))
+        .replace(/\s+/g, '')
+        .trim();
+    }
+    return code;
   } finally {
     rl.close();
   }
@@ -517,28 +535,57 @@ const main = async () => {
   const baseUrl = opts.apiUrl;
 
   log('1/12 Login administrador', `${cfg.nick} -> ${baseUrl}`);
-  let loginRes = await api(baseUrl, '/auth/login', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nick: cfg.nick, password: cfg.password }),
-  });
-  if (!loginRes.ok) {
+  let loginRes;
+  let currentPassword = cfg.password;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    loginRes = await api(baseUrl, '/auth/login', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ nick: cfg.nick, password: currentPassword }),
+    });
+    if (loginRes.ok) {
+      break;
+    }
+    if (loginRes.status === 401 && !opts.nonInteractive && attempt < 3) {
+      console.log(`   ⚠ Credenciales inválidas (intento ${attempt}/3).`);
+      currentPassword = '';
+      while (!currentPassword) {
+        currentPassword = await promptSecret(`Contraseña para ${cfg.nick}: `);
+      }
+      continue;
+    }
     fail(`Login admin ${loginRes.status} — ${JSON.stringify(loginRes.body)}`);
   }
   if (loginRes.body?.twoFactor?.challengeToken) {
     if (opts.nonInteractive) {
       fail('La cuenta admin requiere 2FA TOTP; ejecutá sin --non-interactive.');
     }
-    const code = await promptTotpCode();
-    loginRes = await api(baseUrl, '/auth/2fa/verify', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        challengeToken: loginRes.body.twoFactor.challengeToken,
-        code,
-      }),
-    });
-    if (!loginRes.ok) {
+    const { challengeToken, status, secret, otpauthUrl } =
+      loginRes.body.twoFactor;
+    if (status === 'setup_required' && secret) {
+      sublog('2FA pendiente de vinculación (setup_required).');
+      sublog(`Secreto Base32: ${secret}`);
+      if (otpauthUrl) {
+        sublog(`URL otpauth: ${otpauthUrl}`);
+      }
+    }
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const code = await promptTotpCode();
+      loginRes = await api(baseUrl, '/auth/2fa/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          challengeToken,
+          code,
+        }),
+      });
+      if (loginRes.ok) {
+        break;
+      }
+      if (loginRes.status === 401 && attempt < 3) {
+        console.log(`   ⚠ Código 2FA inválido (intento ${attempt}/3).`);
+        continue;
+      }
       fail(
         `Verificación 2FA ${loginRes.status} — ${JSON.stringify(loginRes.body)}`,
       );
@@ -1254,7 +1301,7 @@ const main = async () => {
   }
   sublog('✓ GET /elecciones/:id/resultados coincide con blockchain');
 
-  const frontUrl = (process.env.FRONTEND_URL ?? 'http://localhost:5173').replace(
+  const frontUrl = (process.env.FRONTEND_URL ?? DEFAULT_API_URL).replace(
     /\/$/,
     '',
   );
