@@ -24,6 +24,10 @@ export type FailoverJsonRpcProviderOptions = {
   maxBlockSkew?: number;
   logger?: RpcFailoverLogger;
   fetchImpl?: FailoverFetch;
+  /** Headers scoped by exact RPC URL (for example Cloudflare Access). */
+  headersByUrl?: Readonly<
+    Record<string, Readonly<Record<string, string>> | undefined>
+  >;
 };
 
 const defaultLogger: RpcFailoverLogger = {
@@ -49,6 +53,9 @@ export class FailoverJsonRpcProvider extends JsonRpcApiProvider {
   readonly #maxBlockSkew: number;
   readonly #logger: RpcFailoverLogger;
   readonly #fetchImpl: FailoverFetch;
+  readonly #headersByUrl: Readonly<
+    Record<string, Readonly<Record<string, string>> | undefined>
+  >;
   #lastKnownBlock: number | null = null;
 
   constructor(
@@ -68,6 +75,7 @@ export class FailoverJsonRpcProvider extends JsonRpcApiProvider {
     this.#maxBlockSkew = options.maxBlockSkew ?? RPC_MAX_BLOCK_SKEW;
     this.#logger = options.logger ?? defaultLogger;
     this.#fetchImpl = options.fetchImpl ?? fetch;
+    this.#headersByUrl = options.headersByUrl ?? {};
     this._start();
   }
 
@@ -101,7 +109,10 @@ export class FailoverJsonRpcProvider extends JsonRpcApiProvider {
     try {
       const response = await this.#fetchImpl(url, {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: {
+          'content-type': 'application/json',
+          ...this.#headersByUrl[url],
+        },
         body: JSON.stringify(body),
         signal: controller.signal,
       });
