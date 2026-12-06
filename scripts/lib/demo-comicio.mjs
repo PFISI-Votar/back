@@ -1,4 +1,7 @@
 import { randomInt } from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { StandardMerkleTree } from '@openzeppelin/merkle-tree';
 import {
   FetchRequest,
@@ -10,6 +13,11 @@ import jsSha3 from 'js-sha3';
 import sharp from 'sharp';
 
 const { keccak256 } = jsSha3;
+
+export const DEMO_CANDIDATE_PHOTOS_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../assets/demo-candidatos',
+);
 
 export const DEFAULT_PADRON_PATH =
   '/Users/terreno/Downloads/PFISI - DEMO Padron - Estudiantes_DEMO.csv';
@@ -88,10 +96,10 @@ export const DEMO_LISTAS = [
     color: '#2563eb',
     peso: 0.34,
     candidatos: [
-      { nombre: 'Lucía', apellido: 'Fernández', rol: 'Presidente' },
-      { nombre: 'Martín', apellido: 'Gómez', rol: 'Vicepresidente' },
-      { nombre: 'Camila', apellido: 'Rodríguez', rol: 'Secretario General' },
-      { nombre: 'Santiago', apellido: 'López', rol: 'Tesorero' },
+      { nombre: 'Lucía', apellido: 'Fernández', rol: 'Presidente', foto: 'mujer-1.jpg' },
+      { nombre: 'Martín', apellido: 'Gómez', rol: 'Vicepresidente', foto: 'hombre-1.jpg' },
+      { nombre: 'Camila', apellido: 'Rodríguez', rol: 'Secretario General', foto: 'mujer-2.jpg' },
+      { nombre: 'Santiago', apellido: 'López', rol: 'Tesorero', foto: 'hombre-2.jpg' },
     ],
   },
   {
@@ -100,10 +108,10 @@ export const DEMO_LISTAS = [
     color: '#16a34a',
     peso: 0.27,
     candidatos: [
-      { nombre: 'Valentina', apellido: 'Martínez', rol: 'Presidente' },
-      { nombre: 'Mateo', apellido: 'Sánchez', rol: 'Vicepresidente' },
-      { nombre: 'Sofía', apellido: 'Pérez', rol: 'Secretario General' },
-      { nombre: 'Nicolás', apellido: 'Romero', rol: 'Tesorero' },
+      { nombre: 'Valentina', apellido: 'Martínez', rol: 'Presidente', foto: 'mujer-3.jpg' },
+      { nombre: 'Mateo', apellido: 'Sánchez', rol: 'Vicepresidente', foto: 'hombre-3.jpg' },
+      { nombre: 'Sofía', apellido: 'Pérez', rol: 'Secretario General', foto: 'mujer-1.jpg' },
+      { nombre: 'Nicolás', apellido: 'Romero', rol: 'Tesorero', foto: 'hombre-4.jpg' },
     ],
   },
   {
@@ -112,10 +120,10 @@ export const DEMO_LISTAS = [
     color: '#dc2626',
     peso: 0.21,
     candidatos: [
-      { nombre: 'Agustín', apellido: 'Álvarez', rol: 'Presidente' },
-      { nombre: 'Julieta', apellido: 'Torres', rol: 'Vicepresidente' },
-      { nombre: 'Tomás', apellido: 'Ruiz', rol: 'Secretario General' },
-      { nombre: 'Florencia', apellido: 'Díaz', rol: 'Tesorero' },
+      { nombre: 'Agustín', apellido: 'Álvarez', rol: 'Presidente', foto: 'hombre-2.jpg' },
+      { nombre: 'Julieta', apellido: 'Torres', rol: 'Vicepresidente', foto: 'mujer-2.jpg' },
+      { nombre: 'Tomás', apellido: 'Ruiz', rol: 'Secretario General', foto: 'hombre-1.jpg' },
+      { nombre: 'Florencia', apellido: 'Díaz', rol: 'Tesorero', foto: 'mujer-3.jpg' },
     ],
   },
   {
@@ -124,10 +132,10 @@ export const DEMO_LISTAS = [
     color: '#7c3aed',
     peso: 0.12,
     candidatos: [
-      { nombre: 'Joaquín', apellido: 'Herrera', rol: 'Presidente' },
-      { nombre: 'Micaela', apellido: 'Medina', rol: 'Vicepresidente' },
-      { nombre: 'Lucas', apellido: 'Castro', rol: 'Secretario General' },
-      { nombre: 'Abril', apellido: 'Morales', rol: 'Tesorero' },
+      { nombre: 'Joaquín', apellido: 'Herrera', rol: 'Presidente', foto: 'hombre-4.jpg' },
+      { nombre: 'Micaela', apellido: 'Medina', rol: 'Vicepresidente', foto: 'mujer-1.jpg' },
+      { nombre: 'Lucas', apellido: 'Castro', rol: 'Secretario General', foto: 'hombre-3.jpg' },
+      { nombre: 'Abril', apellido: 'Morales', rol: 'Tesorero', foto: 'mujer-2.jpg' },
     ],
   },
 ];
@@ -169,6 +177,22 @@ export async function renderListLogoPng(lista) {
  * magic-byte validation (VOTAR-490).
  */
 export async function renderCandidateAvatarPng(lista, candidato) {
+  if (candidato?.foto) {
+    const photoPath = resolve(DEMO_CANDIDATE_PHOTOS_DIR, candidato.foto);
+    if (existsSync(photoPath)) {
+      return sharp(photoPath)
+        .rotate()
+        .resize(400, 400, {
+          fit: 'cover',
+          position: 'north',
+          background: { r: 255, g: 255, b: 255, alpha: 1 },
+        })
+        .flatten({ background: '#ffffff' })
+        .png()
+        .toBuffer();
+    }
+  }
+
   const color = lista.color || '#2563eb';
   const initials = getInitials(candidato.nombre, candidato.apellido);
   const fullName = `${candidato.nombre} ${candidato.apellido}`.trim();

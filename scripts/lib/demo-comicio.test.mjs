@@ -1,10 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { StandardMerkleTree } from '@openzeppelin/merkle-tree';
 import { FetchRequest, Wallet, verifyTypedData } from 'ethers';
 import jsSha3 from 'js-sha3';
 import sharp from 'sharp';
 import {
+  DEMO_CANDIDATE_PHOTOS_DIR,
   DEMO_CATEGORIAS,
   DEMO_LISTAS,
   VALIDATION_EIP712_TYPES,
@@ -84,18 +87,26 @@ describe('demo-comicio helpers', () => {
     assert.throws(() => parseAuthMethodInput('facebook'));
   });
 
-  it('datos precargados tienen listas con candidatos en todas las categorías', () => {
+  it('datos precargados tienen listas con candidatos en todas las categorías y fotos válidas', () => {
     const roles = new Set(DEMO_CATEGORIAS.map((c) => c.nombre));
+    const usedPhotos = new Set();
     assert.equal(DEMO_CATEGORIAS.length, 4);
     assert.equal(DEMO_LISTAS.length, 4);
     for (const lista of DEMO_LISTAS) {
       assert.ok(lista.nombre && lista.sigla && lista.color);
       assert.equal(lista.candidatos.length, 4);
+      const listPhotos = new Set();
       for (const cand of lista.candidatos) {
         assert.ok(cand.nombre && cand.apellido);
         assert.ok(roles.has(cand.rol));
+        assert.ok(cand.foto);
+        assert.equal(existsSync(resolve(DEMO_CANDIDATE_PHOTOS_DIR, cand.foto)), true);
+        assert.equal(listPhotos.has(cand.foto), false);
+        listPhotos.add(cand.foto);
+        usedPhotos.add(cand.foto);
       }
     }
+    assert.equal(usedPhotos.size, 7);
   });
 
   it('renderListLogoPng y renderCandidateAvatarPng producen PNG reales compatibles con ElectoralImageService', async () => {
