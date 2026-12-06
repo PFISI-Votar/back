@@ -26,6 +26,7 @@ import {
   VOTO_NULO,
   buildDefaultWindow,
   buildLocalMerkleTreeFromHashes,
+  buildRpcConnection,
   buildSelectionPayloadAndCandidateIds,
   buildSignedVoteBundle,
   formatLocalDateTime,
@@ -34,6 +35,7 @@ import {
   pickBallotChoice,
   renderCandidateAvatarPng,
   renderListLogoPng,
+  resolveDefaultBatchSize,
   selectHalfLeaves,
 } from './lib/demo-comicio.mjs';
 
@@ -83,11 +85,14 @@ Uso:
 
 Opciones:
   --help, -h             Muestra esta ayuda y sale.
-  --api-url <url>        URL base del backend (default: ${DEFAULT_API_URL}).
-  --padron <ruta>        Ruta al CSV del padrón (default: ${DEFAULT_PADRON_PATH}).
-  --tipo <tipo>          POR_LISTA (default) o POR_CANDIDATO.
-  --votes <n>            Cantidad de votos a emitir (default: mitad del padrón).
-  --batch-size <n>       Tamaño de lote on-chain (default: 25 local, 10 testnet).
+  --api-url <url>          URL base del backend (default: ${DEFAULT_API_URL}).
+  --rpc-url <url>          URL del nodo RPC (default: SEPOLIA_RPC_URL o http://127.0.0.1:8545).
+  --cf-client-id <id>      CF-Access-Client-Id (default: CF_ACCESS_CLIENT_ID).
+  --cf-client-secret <s>   CF-Access-Client-Secret (default: CF_ACCESS_CLIENT_SECRET).
+  --padron <ruta>          Ruta al CSV del padrón (default: ${DEFAULT_PADRON_PATH}).
+  --tipo <tipo>            POR_LISTA (default) o POR_CANDIDATO.
+  --votes <n>              Cantidad de votos a emitir (default: mitad del padrón).
+  --batch-size <n>         Tamaño de lote on-chain (default: 25 local, 10 remoto/testnet).
   --skip-index           No indexar muestra en /votos/transaccion-publica.
   --non-interactive      Usa defaults o flags sin pedir datos por consola.
   --nombre <texto>       Nombre del comicio (para --non-interactive).
@@ -105,6 +110,9 @@ function parseArgs(argv) {
   const opts = {
     help: false,
     apiUrl: process.env.API_BASE_URL?.trim() || DEFAULT_API_URL,
+    rpcUrl: process.env.SEPOLIA_RPC_URL?.trim() || undefined,
+    cfClientId: process.env.CF_ACCESS_CLIENT_ID?.trim() || undefined,
+    cfClientSecret: process.env.CF_ACCESS_CLIENT_SECRET?.trim() || undefined,
     padron: process.env.DEMO_PADRON_CSV?.trim() || DEFAULT_PADRON_PATH,
     tipo: 'POR_LISTA',
     votes: undefined,
@@ -139,6 +147,12 @@ function parseArgs(argv) {
       opts.skipIndex = true;
     } else if (arg === '--api-url') {
       opts.apiUrl = next().replace(/\/$/, '');
+    } else if (arg === '--rpc-url') {
+      opts.rpcUrl = next().trim();
+    } else if (arg === '--cf-client-id') {
+      opts.cfClientId = next().trim();
+    } else if (arg === '--cf-client-secret') {
+      opts.cfClientSecret = next().trim();
     } else if (arg === '--padron') {
       opts.padron = next();
     } else if (arg === '--tipo') {
@@ -879,7 +893,7 @@ const main = async () => {
     permitirVotoNulo = votoNuloRes.body.permitirVotoNulo;
   }
 
-  const rpcUrl = process.env.SEPOLIA_RPC_URL?.trim() || 'http://127.0.0.1:8545';
+  const rpcUrl = opts.rpcUrl || 'http://127.0.0.1:8545';
   const relayerKey =
     process.env.RELAYER_PRIVATE_KEY?.trim() || process.env.PRIVATE_KEY?.trim();
   const validatorKey =
@@ -896,7 +910,17 @@ const main = async () => {
     );
   }
 
-  const provider = new JsonRpcProvider(rpcUrl);
+  let rpcConnection;
+  try {
+    rpcConnection = buildRpcConnection(rpcUrl, {
+      cfAccessClientId: opts.cfClientId,
+      cfAccessClientSecret: opts.cfClientSecret,
+    });
+  } catch (error) {
+    fail(error instanceof Error ? error.message : String(error));
+  }
+  const hasCfAccess = typeof rpcConnection !== 'string';
+  const provider = new JsonRpcProvider(rpcConnection);
   const network = await provider.getNetwork();
   if (Number(network.chainId) !== chainId) {
     fail(
@@ -961,7 +985,7 @@ const main = async () => {
   }
 
   sublog(
-    `✓ Ballot=${ballotAddress} | gasLimit=${gasLimit} | saldo relayer OK (${contratoEstado.red} chainId=${chainId})`,
+    `✓ Ballot=${ballotAddress} | gasLimit=${gasLimit} | saldo relayer OK (${contratoEstado.red} chainId=${chainId} | RPC=${rpcUrl}${hasCfAccess ? ' + CF Access' : ''})`,
   );
 
   log(
@@ -1019,7 +1043,7 @@ const main = async () => {
     preparedVotes.push({ voter, bundle });
   }
 
-  const batchSize = opts.batchSize ?? (chainId === 31337 ? 25 : 10);
+  const batchSize = opts.batchSize ?? resolveDefaultBatchSize(rpcUrl, chainId);
   const totalBatches = Math.ceil(preparedVotes.length / batchSize);
   let nextNonce = await provider.getTransactionCount(
     relayerWallet.address,

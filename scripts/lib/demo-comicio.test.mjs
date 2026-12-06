@@ -1,7 +1,7 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { StandardMerkleTree } from '@openzeppelin/merkle-tree';
-import { Wallet, verifyTypedData } from 'ethers';
+import { FetchRequest, Wallet, verifyTypedData } from 'ethers';
 import jsSha3 from 'js-sha3';
 import sharp from 'sharp';
 import {
@@ -14,6 +14,7 @@ import {
   buildBallotDomain,
   buildDefaultWindow,
   buildLocalMerkleTreeFromHashes,
+  buildRpcConnection,
   buildSelectionPayloadAndCandidateIds,
   buildSignedVoteBundle,
   calcularNullifier,
@@ -23,6 +24,7 @@ import {
   pickBallotChoice,
   renderCandidateAvatarPng,
   renderListLogoPng,
+  resolveDefaultBatchSize,
   selectHalfLeaves,
 } from './demo-comicio.mjs';
 
@@ -253,5 +255,45 @@ describe('demo-comicio helpers', () => {
 
     const nullChoice = pickBallotChoice(listas, true, () => 0.05);
     assert.equal(nullChoice.tipo, 'NULO');
+  });
+
+  it('buildRpcConnection adjunta headers de Cloudflare Access y valida par completo', () => {
+    assert.equal(
+      buildRpcConnection('https://rpc-admin11.probit.com.ar'),
+      'https://rpc-admin11.probit.com.ar',
+    );
+
+    const req = buildRpcConnection('https://rpc-admin11.probit.com.ar', {
+      cfAccessClientId: 'id-123',
+      cfAccessClientSecret: 'secret-456',
+    });
+    assert.ok(req instanceof FetchRequest);
+    assert.equal(req.url, 'https://rpc-admin11.probit.com.ar');
+    assert.equal(req.getHeader('cf-access-client-id'), 'id-123');
+    assert.equal(req.getHeader('cf-access-client-secret'), 'secret-456');
+
+    assert.throws(() =>
+      buildRpcConnection('https://rpc-admin11.probit.com.ar', {
+        cfAccessClientId: 'solo-id',
+      }),
+    );
+    assert.throws(() =>
+      buildRpcConnection('https://rpc-admin11.probit.com.ar', {
+        cfAccessClientSecret: 'solo-secret',
+      }),
+    );
+  });
+
+  it('resolveDefaultBatchSize usa 25 en loopback Hardhat y 10 en RPC remoto o testnet', () => {
+    assert.equal(resolveDefaultBatchSize('http://127.0.0.1:8545', 31337), 25);
+    assert.equal(resolveDefaultBatchSize('http://localhost:8545', 31337), 25);
+    assert.equal(
+      resolveDefaultBatchSize('https://rpc-admin11.probit.com.ar', 31337),
+      10,
+    );
+    assert.equal(
+      resolveDefaultBatchSize('https://rpc-admin11.probit.com.ar', 11155111),
+      10,
+    );
   });
 });

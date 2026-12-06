@@ -1,6 +1,11 @@
 import { randomInt } from 'node:crypto';
 import { StandardMerkleTree } from '@openzeppelin/merkle-tree';
-import { Wallet, keccak256 as ethersKeccak256, toUtf8Bytes } from 'ethers';
+import {
+  FetchRequest,
+  Wallet,
+  keccak256 as ethersKeccak256,
+  toUtf8Bytes,
+} from 'ethers';
 import jsSha3 from 'js-sha3';
 import sharp from 'sharp';
 
@@ -293,6 +298,47 @@ export function toBytes32Hex(hashHex) {
 
 export function stripBytes32Prefix(hashHex) {
   return toBytes32Hex(hashHex).slice(2);
+}
+
+export function buildRpcConnection(
+  rpcUrl,
+  { cfAccessClientId, cfAccessClientSecret } = {},
+) {
+  const url = String(rpcUrl ?? '').trim();
+  if (!url) {
+    throw new Error('RPC URL vacía.');
+  }
+  const clientId = String(cfAccessClientId ?? '').trim();
+  const clientSecret = String(cfAccessClientSecret ?? '').trim();
+
+  if (!clientId && !clientSecret) {
+    return url;
+  }
+  if (!clientId || !clientSecret) {
+    throw new Error(
+      'Cloudflare Access requiere CF_ACCESS_CLIENT_ID y CF_ACCESS_CLIENT_SECRET.',
+    );
+  }
+
+  const request = new FetchRequest(url);
+  request.setHeader('CF-Access-Client-Id', clientId);
+  request.setHeader('CF-Access-Client-Secret', clientSecret);
+  return request;
+}
+
+export function resolveDefaultBatchSize(rpcUrl, chainId) {
+  let isLoopback = false;
+  try {
+    const { hostname } = new URL(rpcUrl);
+    isLoopback =
+      hostname === 'localhost' ||
+      hostname === '127.0.0.1' ||
+      hostname === '::1' ||
+      hostname === '[::1]';
+  } catch {
+    isLoopback = false;
+  }
+  return isLoopback && Number(chainId) === 31337 ? 25 : 10;
 }
 
 export function buildBallotDomain(chainId, ballotAddress) {
