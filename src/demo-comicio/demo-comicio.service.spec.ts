@@ -22,8 +22,7 @@ import { PadronService } from '@/padron/padron.service';
 import { VaultService } from '@/vault/vault.service';
 import { ReciboService } from '@/voto/services/recibo.service';
 
-const SAMPLE_KEY =
-  '0x0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+const SAMPLE_KEY = `0x${'11'.repeat(32)}`;
 
 function buildCsvFile(csv: string): Express.Multer.File {
   const buffer = Buffer.from(csv, 'utf8');
