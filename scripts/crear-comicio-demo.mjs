@@ -29,6 +29,7 @@ import {
   buildRpcConnection,
   buildSelectionPayloadAndCandidateIds,
   buildSignedVoteBundle,
+  computeExcludedLeafHashesFromDnis,
   formatLocalDateTime,
   parseAuthMethodInput,
   parseDateTimeInput,
@@ -89,7 +90,8 @@ Opciones:
   --rpc-url <url>          URL del nodo RPC (default: SEPOLIA_RPC_URL o http://127.0.0.1:8545).
   --cf-client-id <id>      CF-Access-Client-Id (default: CF_ACCESS_CLIENT_ID).
   --cf-client-secret <s>   CF-Access-Client-Secret (default: CF_ACCESS_CLIENT_SECRET).
-  --padron <ruta>          Ruta al CSV del padrón (default: ${DEFAULT_PADRON_PATH}).
+  --padron <ruta>          Ruta al CSV del padrón (obligatorio salvo DEMO_PADRON_CSV).
+  --exclude-dnis <lista>   DNIs separados por coma a excluir de la votación automática.
   --tipo <tipo>            POR_LISTA (default) o POR_CANDIDATO.
   --votes <n>              Cantidad de votos a emitir (default: mitad del padrón).
   --batch-size <n>         Tamaño de lote on-chain (default: 25 local, 10 remoto/testnet).
@@ -114,6 +116,7 @@ function parseArgs(argv) {
     cfClientId: process.env.CF_ACCESS_CLIENT_ID?.trim() || undefined,
     cfClientSecret: process.env.CF_ACCESS_CLIENT_SECRET?.trim() || undefined,
     padron: process.env.DEMO_PADRON_CSV?.trim() || DEFAULT_PADRON_PATH,
+    excludeDnis: [],
     tipo: 'POR_LISTA',
     votes: undefined,
     batchSize: undefined,
@@ -158,6 +161,13 @@ function parseArgs(argv) {
       opts.cfClientSecret = next().trim();
     } else if (arg === '--padron') {
       opts.padron = next();
+    } else if (arg === '--exclude-dnis') {
+      opts.excludeDnis.push(
+        ...next()
+          .split(',')
+          .map((item) => item.trim())
+          .filter(Boolean),
+      );
     } else if (arg === '--tipo') {
       opts.tipo = next().toUpperCase();
     } else if (arg === '--votes') {
@@ -307,8 +317,12 @@ async function collectConfiguration(opts) {
         ? ''
         : rawMensaje;
 
-    if (!existsSync(opts.padron)) {
-      fail(`No se encontró el archivo de padrón: ${opts.padron}`);
+    if (!opts.padron || !existsSync(opts.padron)) {
+      fail(
+        opts.padron
+          ? `No se encontró el archivo de padrón: ${opts.padron}`
+          : 'En modo --non-interactive pasá --padron <ruta> o configurá DEMO_PADRON_CSV.',
+      );
     }
     const nick = opts.nick || opts.envNick;
     const password = opts.password || opts.envPassword;
@@ -425,8 +439,10 @@ async function collectConfiguration(opts) {
       observacionLogin = rawMensaje;
     }
 
-    while (!existsSync(padronPath)) {
-      console.log(`   ⚠ No se encontró el padrón en: ${padronPath}`);
+    while (!padronPath || !existsSync(padronPath)) {
+      if (padronPath) {
+        console.log(`   ⚠ No se encontró el padrón en: ${padronPath}`);
+      }
       padronPath = (
         await rl.question('Ruta al archivo CSV del padrón: ')
       ).trim();
@@ -901,10 +917,14 @@ const main = async () => {
     );
   }
 
-  const { selected: selectedVoters, remaining: remainingVoters } =
-    selectHalfLeaves(localTree.sortedLeaves, opts.votes);
+  const excludedLeafHashes = computeExcludedLeafHashesFromDnis(opts.excludeDnis);
+  const {
+    selected: selectedVoters,
+    remaining: remainingVoters,
+    protectedLeaves,
+  } = selectHalfLeaves(localTree.sortedLeaves, opts.votes, excludedLeafHashes);
   sublog(
-    `✓ ${localTree.sortedLeaves.length} hojas verificadas | emitirá=${selectedVoters.length} votos | libres para demo manual=${remainingVoters.length}`,
+    `✓ ${localTree.sortedLeaves.length} hojas verificadas | emitirá=${selectedVoters.length} votos | libres para demo manual=${remainingVoters.length} | excepciones=${protectedLeaves.length}`,
   );
 
   log('10/12 Resolver contratos on-chain y validar wallets/gas');
@@ -1216,7 +1236,13 @@ const main = async () => {
       );
     }
   }
-  if (remainingVoters.length > 0) {
+  for (const leaf of protectedLeaves) {
+    const unvoted = await ballotContract.hasVoted(idEleccion, leaf.voterLeaf);
+    if (unvoted) {
+      fail('Una hoja marcada como excepción figura como hasVoted=true.');
+    }
+  }
+  if (remainingVoters.length > 0 && protectedLeaves.length === 0) {
     const unvoted = await ballotContract.hasVoted(
       idEleccion,
       remainingVoters[0].voterLeaf,

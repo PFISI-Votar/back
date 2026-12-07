@@ -19,8 +19,7 @@ export const DEMO_CANDIDATE_PHOTOS_DIR = resolve(
   '../assets/demo-candidatos',
 );
 
-export const DEFAULT_PADRON_PATH =
-  '/Users/terreno/Downloads/PFISI - DEMO Padron - Estudiantes_DEMO.csv';
+export const DEFAULT_PADRON_PATH = '';
 
 export const DEFAULT_NOMBRE_COMICIO =
   'Elección Demo Centro de Estudiantes 2026';
@@ -460,26 +459,70 @@ export function buildLocalMerkleTreeFromHashes(hashesHoja) {
   };
 }
 
+export function computeExcludedLeafHashesFromDnis(dnis = []) {
+  const hashes = new Set();
+  for (const raw of dnis) {
+    const cleaned = String(raw ?? '')
+      .trim()
+      .replace(/[\s.-]/g, '');
+    if (!cleaned) {
+      continue;
+    }
+    if (!/^\d{7,9}$/.test(cleaned)) {
+      throw new Error(
+        'Formato de DNI inválido en exclusiones (se esperan 7 a 9 dígitos).',
+      );
+    }
+    hashes.add(keccak256(cleaned).toLowerCase());
+  }
+  return hashes;
+}
+
 /**
  * Randomly selects half of the leaves (or `customCount`) without replacement,
- * leaving the remaining leaves unvoted for manual BUD testing.
+ * leaving excluded leaves and the remaining leaves unvoted for manual BUD testing.
  */
-export function selectHalfLeaves(sortedLeaves, customCount) {
+export function selectHalfLeaves(
+  sortedLeaves,
+  customCount,
+  excludedLeafHashes = new Set(),
+) {
   if (!Array.isArray(sortedLeaves) || sortedLeaves.length === 0) {
     throw new Error('El padrón no tiene hojas disponibles.');
   }
+
+  const protectedLeaves = [];
+  const eligibleLeaves = [];
+  for (const leaf of sortedLeaves) {
+    if (excludedLeafHashes.has(String(leaf.hashHoja).toLowerCase())) {
+      protectedLeaves.push(leaf);
+    } else {
+      eligibleLeaves.push(leaf);
+    }
+  }
+
+  if (eligibleLeaves.length === 0) {
+    throw new Error(
+      'Todos los votantes del padrón están excluidos; debe quedar al menos 1 votante habilitado.',
+    );
+  }
+
   const defaultCount = Math.floor(sortedLeaves.length / 2);
   const rawTarget = customCount ?? defaultCount;
-  const target = Math.max(1, Math.min(sortedLeaves.length, Number(rawTarget)));
+  const target = Math.max(
+    1,
+    Math.min(eligibleLeaves.length, Number(rawTarget)),
+  );
 
-  const shuffled = [...sortedLeaves];
+  const shuffled = [...eligibleLeaves];
   for (let i = shuffled.length - 1; i > 0; i--) {
     const j = randomInt(i + 1);
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
   return {
     selected: shuffled.slice(0, target),
-    remaining: shuffled.slice(target),
+    remaining: [...protectedLeaves, ...shuffled.slice(target)],
+    protectedLeaves,
   };
 }
 

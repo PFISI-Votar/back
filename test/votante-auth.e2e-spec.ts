@@ -35,7 +35,7 @@ import {
   extractVoterAccessToken,
 } from './helpers/voter-auth-test.helper';
 
-const TEST_DNI = '45703625';
+const TEST_DNI = '30123456';
 const TEST_EMAIL = 'votante.uat@test.local';
 const TEST_VOTANTE_HASH = hashVotante(TEST_DNI, TEST_EMAIL);
 const TEST_ID_ELECCION = 1;
