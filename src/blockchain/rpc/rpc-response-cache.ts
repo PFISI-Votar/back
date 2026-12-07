@@ -14,7 +14,8 @@ export type RpcCacheOptions = {
 };
 
 export type RpcItem =
-  { id: number; result: unknown } | { id: number; error: unknown };
+  | { id: number; result: unknown }
+  | { id: number; error: unknown };
 
 type Entry = { result: unknown; expiresAt: number };
 

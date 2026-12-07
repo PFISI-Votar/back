@@ -81,7 +81,8 @@ export class VotanteAuthController {
     @Res() response: Response,
   ): Promise<void> {
     const stateCookie = request.cookies?.[GOOGLE_OAUTH_STATE_COOKIE_NAME] as
-      string | undefined;
+      | string
+      | undefined;
     try {
       if (oauthError || !code || !state) {
         throw new BadRequestException('Autenticación cancelada');
