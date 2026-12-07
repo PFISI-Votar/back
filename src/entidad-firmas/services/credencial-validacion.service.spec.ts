@@ -18,7 +18,10 @@ import {
   EstadoCredencialValidacion,
 } from '@/entidad-firmas/entities/credencial-validacion.entity';
 import { EmisionCredencial } from '@/entidad-firmas/entities/emision-credencial.entity';
-import { CredencialValidacionService } from '@/entidad-firmas/services/credencial-validacion.service';
+import {
+  bucket5minCeil,
+  CredencialValidacionService,
+} from '@/entidad-firmas/services/credencial-validacion.service';
 import { PadronEligibilityService } from '@/padron/services/padron-eligibility.service';
 
 describe('CredencialValidacionService (VOTAR-377)', () => {
@@ -28,6 +31,13 @@ describe('CredencialValidacionService (VOTAR-377)', () => {
   const COMMIT = keccak256(SECRETO).toLowerCase();
 
   let service: CredencialValidacionService;
+
+  it('redondea la expiración hacia arriba para no recortar el TTL', () => {
+    const input = new Date('2026-10-28T12:01:00.000Z');
+    expect(bucket5minCeil(input).toISOString()).toBe(
+      '2026-10-28T12:05:00.000Z',
+    );
+  });
 
   const credencialRepository = {
     findOne: jest.fn(),

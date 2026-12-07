@@ -42,6 +42,8 @@ const mockVoteCastFilter = jest.fn();
 const mockRegisterCandidates = jest.fn();
 const mockLockConfigMerkle = jest.fn();
 const mockLockConfigFactory = jest.fn();
+const mockIsConfigLockedMerkle = jest.fn();
+const mockIsConfigLockedFactory = jest.fn();
 
 jest.mock('ethers', () => {
   const actual = jest.requireActual<typeof import('ethers')>('ethers');
@@ -73,6 +75,7 @@ jest.mock('ethers', () => {
           setElectionState: mockSetElectionState,
           setElectionWindow: mockSetElectionWindow,
           lockConfig: mockLockConfigMerkle,
+          isConfigLocked: mockIsConfigLockedMerkle,
           getMerkleRoot: mockGetMerkleRoot,
           isPublished: mockIsPublished,
           filters: {
@@ -145,6 +148,7 @@ jest.mock('ethers', () => {
           // ELECTION_FACTORY_CONTRACT_ABI (VOTAR-327): also exposes lockConfig,
           // used by BlockchainService.lockRevoteConfig.
           lockConfig: mockLockConfigFactory,
+          isConfigLocked: mockIsConfigLockedFactory,
         };
       }
       return {
@@ -154,6 +158,7 @@ jest.mock('ethers', () => {
         // MERKLE_ROOT_STORE_ABI (VOTAR-327): lockConfig, used by
         // BlockchainService.lockElectionWindow.
         lockConfig: mockLockConfigMerkle,
+        isConfigLocked: mockIsConfigLockedMerkle,
       };
     }),
     Wallet: jest.fn().mockImplementation(() => ({
@@ -218,6 +223,8 @@ describe('BlockchainService', () => {
     mockSetElectionWindow.mockResolvedValue({ wait: mockWait });
     mockLockConfigMerkle.mockResolvedValue({ wait: mockWait });
     mockLockConfigFactory.mockResolvedValue({ wait: mockWait });
+    mockIsConfigLockedMerkle.mockResolvedValue(false);
+    mockIsConfigLockedFactory.mockResolvedValue(false);
     mockWait.mockResolvedValue({
       hash: '0xabc',
       blockNumber: 100,
@@ -969,6 +976,70 @@ describe('BlockchainService', () => {
       expect(mockLockConfigMerkle).toHaveBeenCalledWith(42);
     });
 
+    it('keeps opening compatible with a legacy store without lockConfig', async () => {
+      mockIsConfigLockedMerkle.mockRejectedValue(
+        Object.assign(new Error('missing revert data'), {
+          code: 'CALL_EXCEPTION',
+        }),
+      );
+
+      const actual = await service.lockElectionWindow(42);
+
+      expect(actual).toEqual({
+        txHash: '',
+        blockNumber: 0,
+        alreadyLocked: true,
+      });
+      expect(mockLockConfigMerkle).not.toHaveBeenCalled();
+    });
+
+    it('treats ethers v6 empty revert data ("0x") on isConfigLocked as legacy store', async () => {
+      mockIsConfigLockedMerkle.mockRejectedValue(
+        Object.assign(
+          new Error(
+            'execution reverted (no data present; likely require(false) occurred)',
+          ),
+          {
+            code: 'CALL_EXCEPTION',
+            data: '0x',
+            reason: 'require(false)',
+          },
+        ),
+      );
+
+      const actual = await service.lockElectionWindow(42);
+
+      expect(actual).toEqual({
+        txHash: '',
+        blockNumber: 0,
+        alreadyLocked: true,
+      });
+      expect(mockLockConfigMerkle).not.toHaveBeenCalled();
+    });
+
+    it('fails closed when isConfigLocked reverts with actual revert payload', async () => {
+      mockIsConfigLockedMerkle.mockRejectedValue(
+        Object.assign(new Error('execution reverted'), {
+          code: 'CALL_EXCEPTION',
+          data: '0x08c379a0',
+        }),
+      );
+
+      await expect(service.lockElectionWindow(42)).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(mockLockConfigMerkle).not.toHaveBeenCalled();
+    });
+
+    it('does not send lockConfig when the window is already locked', async () => {
+      mockIsConfigLockedMerkle.mockResolvedValue(true);
+
+      const actual = await service.lockElectionWindow(42);
+
+      expect(actual.alreadyLocked).toBe(true);
+      expect(mockLockConfigMerkle).not.toHaveBeenCalled();
+    });
+
     it('throws when blockchain env is missing', async () => {
       mockConfig.get.mockImplementation(() => undefined);
 
@@ -1037,6 +1108,70 @@ describe('BlockchainService', () => {
         alreadyLocked: false,
       });
       expect(mockLockConfigFactory).toHaveBeenCalledWith(42);
+    });
+
+    it('keeps opening compatible with a legacy factory without lockConfig', async () => {
+      mockIsConfigLockedFactory.mockRejectedValue(
+        Object.assign(new Error('missing revert data'), {
+          code: 'CALL_EXCEPTION',
+        }),
+      );
+
+      const actual = await service.lockRevoteConfig(42);
+
+      expect(actual).toEqual({
+        txHash: '',
+        blockNumber: 0,
+        alreadyLocked: true,
+      });
+      expect(mockLockConfigFactory).not.toHaveBeenCalled();
+    });
+
+    it('treats ethers v6 empty revert data ("0x") on factory isConfigLocked as legacy factory', async () => {
+      mockIsConfigLockedFactory.mockRejectedValue(
+        Object.assign(
+          new Error(
+            'execution reverted (no data present; likely require(false) occurred)',
+          ),
+          {
+            code: 'CALL_EXCEPTION',
+            data: '0x',
+            reason: 'require(false)',
+          },
+        ),
+      );
+
+      const actual = await service.lockRevoteConfig(42);
+
+      expect(actual).toEqual({
+        txHash: '',
+        blockNumber: 0,
+        alreadyLocked: true,
+      });
+      expect(mockLockConfigFactory).not.toHaveBeenCalled();
+    });
+
+    it('fails closed when factory isConfigLocked reverts with actual revert payload', async () => {
+      mockIsConfigLockedFactory.mockRejectedValue(
+        Object.assign(new Error('execution reverted'), {
+          code: 'CALL_EXCEPTION',
+          data: '0x08c379a0',
+        }),
+      );
+
+      await expect(service.lockRevoteConfig(42)).rejects.toThrow(
+        ServiceUnavailableException,
+      );
+      expect(mockLockConfigFactory).not.toHaveBeenCalled();
+    });
+
+    it('does not send lockConfig when the revote config is already locked', async () => {
+      mockIsConfigLockedFactory.mockResolvedValue(true);
+
+      const actual = await service.lockRevoteConfig(42);
+
+      expect(actual.alreadyLocked).toBe(true);
+      expect(mockLockConfigFactory).not.toHaveBeenCalled();
     });
 
     it('throws when blockchain env is missing', async () => {
