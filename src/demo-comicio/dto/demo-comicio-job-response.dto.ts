@@ -1,7 +1,10 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 
 export type DemoComicioJobStatus =
-  'PENDING' | 'RUNNING' | 'COMPLETED' | 'FAILED';
+  | 'PENDING'
+  | 'RUNNING'
+  | 'COMPLETED'
+  | 'FAILED';
 
 export class DemoComicioResultadoListaDto {
   @ApiProperty()
