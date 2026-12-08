@@ -1,11 +1,8 @@
 import {
   Body,
   Controller,
-  Get,
   HttpCode,
   HttpStatus,
-  Param,
-  ParseUUIDPipe,
   Post,
   Req,
   UploadedFile,
@@ -16,7 +13,6 @@ import {
   ApiBody,
   ApiConsumes,
   ApiOperation,
-  ApiParam,
   ApiResponse,
   ApiTags,
 } from '@nestjs/swagger';
@@ -24,6 +20,7 @@ import { AdminAuth } from '@/auth/decorators/admin-auth.decorator';
 import type { AuthenticatedRequest } from '@/auth/interfaces/authenticated-request.interface';
 import { assertAuthenticatedUser } from '@/auth/strategies/jwt.strategy';
 import { DemoComicioService } from '@/demo-comicio/demo-comicio.service';
+import { AvanzarComicioDemoDto } from '@/demo-comicio/dto/avanzar-comicio-demo.dto';
 import { CrearComicioDemoDto } from '@/demo-comicio/dto/crear-comicio-demo.dto';
 import { DemoComicioJobResponseDto } from '@/demo-comicio/dto/demo-comicio-job-response.dto';
 
@@ -34,7 +31,7 @@ export class DemoComicioController {
   constructor(private readonly demoComicioService: DemoComicioService) {}
 
   @Post()
-  @HttpCode(HttpStatus.ACCEPTED)
+  @HttpCode(HttpStatus.OK)
   @UseInterceptors(
     FileInterceptor('file', {
       limits: { fileSize: 5 * 1024 * 1024 },
@@ -45,7 +42,7 @@ export class DemoComicioController {
     summary:
       'Crear comicio de prueba completo con padrón cargado y votación on-chain incluida',
     description:
-      'Inicia la ejecución asíncrona equivalente a `npm run demo:comicio`: crea el comicio, categorías, listas, candidatos con imágenes, importa el padrón por DNI, oficializa, publica la raíz Merkle, abre el comicio, emite votos firmados on-chain excluyendo los DNIs protegidos y verifica los resultados.',
+      'Inicia la ejecución paso a paso equivalente a `npm run demo:comicio`: crea el comicio, categorías e importa el padrón por DNI en este paso inicial y devuelve un `stateToken` firmado para avanzar el resto del flujo mediante `POST /elecciones/demo/avanzar`.',
   })
   @ApiBody({
     schema: {
@@ -66,15 +63,15 @@ export class DemoComicioController {
     },
   })
   @ApiResponse({
-    status: 202,
-    description: 'Ejecución de comicio demo iniciada',
+    status: 200,
+    description: 'Paso inicial completado y stateToken devuelto',
     type: DemoComicioJobResponseDto,
   })
-  iniciarComicioDemo(
+  async iniciarComicioDemo(
     @UploadedFile() archivo: Express.Multer.File,
     @Body() body: CrearComicioDemoDto,
     @Req() request: AuthenticatedRequest,
-  ): DemoComicioJobResponseDto {
+  ): Promise<DemoComicioJobResponseDto> {
     const user = assertAuthenticatedUser(request.user);
     return this.demoComicioService.iniciarCreacionDemo(archivo, body, {
       actorId: user.sub,
@@ -82,22 +79,30 @@ export class DemoComicioController {
     });
   }
 
-  @Get(':jobId')
+  @Post('avanzar')
+  @HttpCode(HttpStatus.OK)
   @ApiOperation({
     summary:
-      'Consultar progreso y resultado de la creación de un comicio de prueba',
+      'Avanzar la creación paso a paso de un comicio de prueba usando el stateToken firmado',
   })
-  @ApiParam({ name: 'jobId', type: String })
   @ApiResponse({
     status: 200,
-    description: 'Estado actual del job demo',
+    description: 'Progreso actualizado de la ejecución demo',
     type: DemoComicioJobResponseDto,
   })
-  @ApiResponse({ status: 404, description: 'Job no encontrado' })
-  obtenerEstado(
-    @Param('jobId', ParseUUIDPipe) jobId: string,
-  ): DemoComicioJobResponseDto {
-    return this.demoComicioService.obtenerEstadoJob(jobId);
+  @ApiResponse({
+    status: 400,
+    description: 'Token de continuación inválido o expirado',
+  })
+  async avanzarComicioDemo(
+    @Body() body: AvanzarComicioDemoDto,
+    @Req() request: AuthenticatedRequest,
+  ): Promise<DemoComicioJobResponseDto> {
+    const user = assertAuthenticatedUser(request.user);
+    return this.demoComicioService.avanzarCreacionDemo(body.stateToken, {
+      actorId: user.sub,
+      ipOrigen: this.resolveClientIp(request),
+    });
   }
 
   private resolveClientIp(request: AuthenticatedRequest): string {
