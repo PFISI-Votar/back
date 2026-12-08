@@ -21,6 +21,7 @@ import {
   buildSelectionPayloadAndCandidateIds,
   buildSignedVoteBundle,
   calcularNullifier,
+  computeExcludedLeafHashesFromDnis,
   computeSelectionHash,
   parseAuthMethodInput,
   parseDateTimeInput,
@@ -173,6 +174,31 @@ describe('demo-comicio helpers', () => {
     for (const h of selectedSet) {
       assert.equal(remainingSet.has(h), false);
     }
+  });
+
+  it('selectHalfLeaves excluye las hojas correspondientes a los DNIs protegidos', () => {
+    const dnis = ['40111222', '41222333', '42333444', '43444555'];
+    const hashes = dnis.map((dni) => keccak256(dni));
+    const { sortedLeaves } = buildLocalMerkleTreeFromHashes(hashes);
+    const excluded = computeExcludedLeafHashesFromDnis([
+      '40.111.222',
+      '42333444',
+    ]);
+    const { selected, remaining, protectedLeaves } = selectHalfLeaves(
+      sortedLeaves,
+      2,
+      excluded,
+    );
+
+    assert.equal(protectedLeaves.length, 2);
+    assert.equal(selected.length, 2);
+    assert.equal(remaining.length, 2);
+
+    const selectedSet = new Set(selected.map((x) => x.hashHoja));
+    for (const leaf of protectedLeaves) {
+      assert.equal(selectedSet.has(leaf.hashHoja), false);
+    }
+    assert.throws(() => computeExcludedLeafHashesFromDnis(['abc']));
   });
 
   it('buildSelectionPayloadAndCandidateIds, nullifier y firmas EIP-712 Vote/Validation son válidos', async () => {

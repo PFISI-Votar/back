@@ -318,7 +318,7 @@ describe('Sesiones — contención de incidentes (e2e) — VOTAR-492 §12.2', ()
 
       const votanteRes = await request(app.getHttpServer())
         .post('/auth/votante/login')
-        .send({ dni: '45703625', email: 'v@test.local' });
+        .send({ dni: '30123456', email: 'v@test.local' });
       expect(votanteRes.status).not.toBe(503);
     });
 
@@ -331,7 +331,7 @@ describe('Sesiones — contención de incidentes (e2e) — VOTAR-492 §12.2', ()
 
       await request(app.getHttpServer())
         .post('/auth/votante/login')
-        .send({ dni: '45703625', email: 'v@test.local' })
+        .send({ dni: '30123456', email: 'v@test.local' })
         .expect(503);
     });
 

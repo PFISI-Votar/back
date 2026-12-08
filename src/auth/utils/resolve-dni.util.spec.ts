@@ -6,7 +6,7 @@ describe('resolveDni', () => {
   });
 
   it('coerces numeric dni values', () => {
-    expect(resolveDni({ dni: 45703625 } as never)).toBe('45703625');
+    expect(resolveDni({ dni: 30123456 } as never)).toBe('30123456');
   });
 
   it('falls back to documento and numeroDocumento', () => {
@@ -17,13 +17,13 @@ describe('resolveDni', () => {
   it('reads nested documento objects', () => {
     expect(
       resolveDni({
-        documento: { numero: 45703625 },
+        documento: { numero: 30123456 },
       } as never),
-    ).toBe('45703625');
+    ).toBe('30123456');
   });
 
   it('extracts dni from cuil', () => {
-    expect(resolveDni({ cuil: '20-45703625-9' } as never)).toBe('45703625');
+    expect(resolveDni({ cuil: '20-30123456-9' } as never)).toBe('30123456');
   });
 
   it('returns null when no document field is available', () => {

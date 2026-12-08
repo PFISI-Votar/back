@@ -38,6 +38,11 @@ import { ElectoralImageModule } from '@/common/images/electoral-image.module';
     OficializacionService,
     OfertaElectoralQueryService,
   ],
-  exports: [ListaService, BoletaService, OfertaElectoralQueryService],
+  exports: [
+    ListaService,
+    BoletaService,
+    OfertaElectoralQueryService,
+    OficializacionService,
+  ],
 })
 export class ListaModule {}

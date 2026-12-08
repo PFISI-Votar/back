@@ -80,6 +80,7 @@ import { EscrutinioModule } from '@/escrutinio/escrutinio.module';
   ],
   exports: [
     ELECCION_REPOSITORY,
+    EleccionesService,
     AperturaComicioService,
     CierreComicioService,
     PausaComicioService,

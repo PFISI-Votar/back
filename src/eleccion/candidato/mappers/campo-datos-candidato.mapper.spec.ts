@@ -13,7 +13,7 @@ describe('campo-datos-candidato.mapper', () => {
       tipo: 'numero' as const,
       obligatorio: true,
       orden: 1,
-      ejemplo: '45703625',
+      ejemplo: '30123456',
       ayuda: 'Documento nacional de identidad',
       validacion: { min: 100000 },
     };
