@@ -17,10 +17,22 @@ import { hashVotante } from '@/padron/utils/keccak.util';
 import { stripBytes32Prefix, toBytes32Hex } from '@/padron/utils/merkle.util';
 import { OBSERVACION_LOGIN_DEFAULT } from '@/eleccion/constants/observacion-login.constant';
 
-export const DEMO_CANDIDATE_PHOTOS_DIR = resolve(
-  __dirname,
-  'assets/demo-candidatos',
-);
+export function resolveDemoCandidatePhotosDir(): string {
+  const candidates = [
+    resolve(__dirname, 'assets/demo-candidatos'),
+    resolve(__dirname, '../../demo-comicio/assets/demo-candidatos'),
+    resolve(process.cwd(), 'dist/demo-comicio/assets/demo-candidatos'),
+    resolve(process.cwd(), 'src/demo-comicio/assets/demo-candidatos'),
+  ];
+  for (const dir of candidates) {
+    if (existsSync(dir)) {
+      return dir;
+    }
+  }
+  return candidates[0];
+}
+
+export const DEMO_CANDIDATE_PHOTOS_DIR = resolveDemoCandidatePhotosDir();
 
 export const DEFAULT_NOMBRE_COMICIO =
   'Elección Demo Centro de Estudiantes 2026';

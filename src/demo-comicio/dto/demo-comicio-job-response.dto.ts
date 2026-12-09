@@ -110,6 +110,13 @@ export class DemoComicioJobResponseDto {
   @ApiPropertyOptional({ nullable: true })
   error: string | null;
 
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Token firmado HMAC para continuar la ejecución paso a paso mientras status sea RUNNING o PENDING',
+  })
+  stateToken?: string | null;
+
   @ApiProperty()
   createdAt: string;
 
